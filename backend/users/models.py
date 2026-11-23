@@ -1,5 +1,6 @@
 from django.contrib.auth.models import AbstractUser
 from django.db import models
+from django.db.models import F, CheckConstraint, Q, UniqueConstraint
 
 
 class User(AbstractUser):
@@ -17,12 +18,6 @@ class User(AbstractUser):
 
     Обязательные при регистрации поля:
         email, username, first_name, last_name, password.
-
-    Notes:
-        - ``email`` уникален и используется как логин; смена ``USERNAME_FIELD``
-          после первых миграций потребует ручного вмешательства.
-        - ``is_subscribed`` в API — вычисляемое поле (см. модель подписок),
-          в этой модели его нет.
     """
 
     email = models.EmailField(
@@ -43,3 +38,44 @@ class User(AbstractUser):
 
     def __str__(self):
         return self.username
+
+
+class Follow(models.Model):
+    """
+    Подписка одного пользователя на другого.
+
+    Связывает двух пользователей: ``user`` (подписчик) и ``author``
+    (тот, на кого подписываются). Для удобства запросов заданы
+    ``related_name``: ``following`` (на кого подписан пользователь)
+    и ``followers`` (кто подписан на автора).
+
+    Ограничения:
+        - ``unique_follow``: нельзя подписаться на одного и того же
+          автора дважды.
+        - ``prevent_self_follow``: запрещена подписка на самого себя.
+    """
+
+    user = models.ForeignKey(
+        User,
+        on_delete=models.CASCADE,
+        related_name='following',
+        verbose_name='Подписчик'
+    )
+    author = models.ForeignKey(
+        User,
+        on_delete=models.CASCADE,
+        related_name='followers',
+        verbose_name='Автор'
+    )
+
+    class Meta:
+        constraints = [
+            UniqueConstraint(fields=['user', 'author'], name='unique_follow'),
+            CheckConstraint(condition=~Q(
+                user=F('author')), name='prevent_self_follow'),
+        ]
+        verbose_name = 'Подписка'
+        verbose_name_plural = 'Подписки'
+
+    def __str__(self):
+        return f'{self.user} -> {self.author}'
