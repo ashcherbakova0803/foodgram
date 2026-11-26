@@ -181,3 +181,17 @@ class RecipeCreateUpdateSerializer(serializers.ModelSerializer):
             self._create_ingredients(instance, ingredients_data)
 
         return instance
+
+
+class RecipeMinifiedSerializer(serializers.ModelSerializer):
+    """
+    Сокращенный сериализатор рецепта.
+
+    Используется для ответов при добавлении рецепта в избранное
+    или список покупок. Содержит только базовую информацию, необходимую
+    для отображения карточки рецепта в этих списках.
+    """
+
+    class Meta:
+        model = Recipe
+        fields = ('id', 'name', 'image', 'cooking_time')

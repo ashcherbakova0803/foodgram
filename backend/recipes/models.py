@@ -143,3 +143,57 @@ class RecipeIngredient(models.Model):
 
     def __str__(self):
         return f'{self.ingredient} ({self.recipe})'
+
+
+class Favorite(models.Model):
+    user = models.ForeignKey(
+        User,
+        verbose_name='Пользователь',
+        on_delete=models.CASCADE,
+        related_name='favorited_by'
+    )
+    recipe = models.ForeignKey(
+        Recipe, verbose_name='Рецепт',
+        on_delete=models.CASCADE,
+        related_name='favorite_recipe'
+    )
+
+    class Meta:
+        constraints = [
+            UniqueConstraint(
+                fields=['user', 'recipe'],
+                name='unique_favorite_recipe_by'
+            ),
+        ]
+        verbose_name = 'Избранный рецепт'
+        verbose_name_plural = 'Избранные рецепты'
+
+    def __str__(self):
+        return f'{self.recipe} ({self.user})'
+
+
+class ShoppingCart(models.Model):
+    user = models.ForeignKey(
+        User,
+        verbose_name='Пользователь',
+        on_delete=models.CASCADE,
+        related_name='shopping_by'
+    )
+    recipe = models.ForeignKey(
+        Recipe, verbose_name='Рецепт',
+        on_delete=models.CASCADE,
+        related_name='in_shopping_carts'
+    )
+
+    class Meta:
+        constraints = [
+            UniqueConstraint(
+                fields=['user', 'recipe'],
+                name='unique_shoppings_recipe_by'
+            ),
+        ]
+        verbose_name = 'Рецепт в корзине'
+        verbose_name_plural = 'Рецепты в корзине'
+
+    def __str__(self):
+        return f'{self.recipe} ({self.user})'
