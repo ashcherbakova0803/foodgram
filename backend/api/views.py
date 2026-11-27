@@ -1,5 +1,6 @@
 import io
 
+from django.contrib.auth import get_user_model
 from django.db.models import Sum
 from django.http import FileResponse
 from hashids import Hashids
@@ -16,6 +17,7 @@ from recipes.models import (
     ShoppingCart,
     Tag,
 )
+from users.models import Follow
 from .permissions import IsAuthorOrReadOnly
 from .serializers import (
     IngredientSerializer,
@@ -23,7 +25,10 @@ from .serializers import (
     RecipeMinifiedSerializer,
     RecipeSerializer,
     TagSerializer,
+    UserWithRecipesSerializer,
 )
+
+User = get_user_model()
 
 
 class TagViewSet(viewsets.ReadOnlyModelViewSet):
@@ -175,3 +180,45 @@ class RecipeViewSet(viewsets.ModelViewSet):
             filename='shopping_list.txt',
             content_type='text/plain; charset=utf-8',
         )
+
+
+class UserViewSet(viewsets.ModelViewSet):
+    """Вьюсет для работы с подписками пользователей."""
+
+    queryset = User.objects.all()
+
+    @action(detail=True, methods=['post', 'delete'])
+    def subscribe(self, request, pk=None):
+        """Подписывает или отписывает текущего пользователя от автора."""
+        target_user = self.get_object()
+        user = request.user
+        obj = Follow.objects.filter(user=user, author=target_user)
+
+        if request.method == 'POST':
+            if target_user == user:
+                return Response(status=status.HTTP_400_BAD_REQUEST)
+
+            if obj.exists():
+                return Response(status=status.HTTP_400_BAD_REQUEST)
+
+            Follow.objects.create(user=user, author=target_user)
+            return Response(status=status.HTTP_201_CREATED)
+
+        if request.method == 'DELETE':
+            if obj.first():
+                obj.delete()
+                return Response(status=status.HTTP_204_NO_CONTENT)
+
+            return Response(status=status.HTTP_400_BAD_REQUEST)
+
+    @action(detail=False, methods=['get'])
+    def subscriptions(self, request):
+        """
+        Возвращает список авторов, на которых
+        подписан текущий пользователь.
+        """
+        following = self.request.user.following.all()
+        serializer = UserWithRecipesSerializer(
+            following, many=True, context=self.get_serializer_context())
+
+        return Response(serializer.data)

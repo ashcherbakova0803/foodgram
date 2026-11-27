@@ -195,3 +195,14 @@ class RecipeMinifiedSerializer(serializers.ModelSerializer):
     class Meta:
         model = Recipe
         fields = ('id', 'name', 'image', 'cooking_time')
+
+
+class UserWithRecipesSerializer(CustomUserSerializer):
+
+    recipes = RecipeMinifiedSerializer(many=True, read_only=True)
+    recipes_count = serializers.IntegerField(
+        source='recipes.count', read_only=True)
+
+    class Meta(CustomUserSerializer.Meta):
+        fields = CustomUserSerializer.Meta.fields + \
+            ('recipes', 'recipes_count')
