@@ -1,8 +1,10 @@
 from django.contrib.auth import get_user_model
 from drf_extra_fields.fields import Base64ImageField
 from rest_framework import serializers
+from rest_framework.exceptions import AuthenticationFailed
 
-from recipes.models import Ingredient, Recipe, RecipeIngredient, Tag
+from recipes.models import (
+    Favorite, Ingredient, Recipe, RecipeIngredient, ShoppingCart, Tag)
 from users.models import Follow
 
 
@@ -21,7 +23,8 @@ class CustomUserCreateSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = User
-        fields = ('email', 'username', 'first_name', 'last_name', 'password')
+        fields = ('id', 'email', 'username',
+                  'first_name', 'last_name', 'password')
 
     def create(self, validated_data):
         user = User.objects.create_user(**validated_data)
@@ -51,6 +54,27 @@ class CustomUserSerializer(serializers.ModelSerializer):
             return False
 
         return Follow.objects.filter(user=request.user, author=obj).exists()
+
+    def to_representation(self, instance):
+        if instance.is_anonymous:
+            raise AuthenticationFailed("Учетные данные не были предоставлены.")
+
+        return super().to_representation(instance)
+
+
+class SetAvatarSerializer(serializers.ModelSerializer):
+    """
+    Сериализатор для обновления аватара пользователя.
+
+    Принимает изображение в формате Base64 и сохраняет его 
+    в поле ``avatar`` текущего пользователя.
+    """
+
+    avatar = Base64ImageField()
+
+    class Meta:
+        model = User
+        fields = ('avatar',)
 
 
 class TagSerializer(serializers.ModelSerializer):
@@ -109,10 +133,16 @@ class RecipeSerializer(serializers.ModelSerializer):
                   'is_in_shopping_cart', 'name', 'image', 'text', 'cooking_time')
 
     def get_is_favorited(self, obj):
-        return False
+        request = self.context.get('request')
+        if not request or request.user.is_anonymous:
+            return False
+        return Favorite.objects.filter(user=request.user, recipe=obj).exists()
 
     def get_is_in_shopping_cart(self, obj):
-        return False
+        request = self.context.get('request')
+        if not request or request.user.is_anonymous:
+            return False
+        return ShoppingCart.objects.filter(user=request.user, recipe=obj).exists()
 
 
 class IngredientRecipeCreateSerializer(serializers.Serializer):
@@ -136,10 +166,12 @@ class RecipeCreateUpdateSerializer(serializers.ModelSerializer):
     сохранения для связывания ManyToMany и скрытия автора.
     """
 
-    ingredients = IngredientRecipeCreateSerializer(many=True)
+    ingredients = IngredientRecipeCreateSerializer(
+        many=True, allow_empty=False, required=True)
     tags = serializers.PrimaryKeyRelatedField(
-        queryset=Tag.objects.all(), many=True)
-    image = Base64ImageField()
+        queryset=Tag.objects.all(), many=True,
+        allow_empty=False, required=True)
+    image = Base64ImageField(required=True, allow_null=False)
 
     class Meta:
         model = Recipe
@@ -182,6 +214,41 @@ class RecipeCreateUpdateSerializer(serializers.ModelSerializer):
 
         return instance
 
+    def validate_image(self, value):
+        if not value:
+            raise serializers.ValidationError("Это поле не может быть пустым.")
+        return value
+
+    def validate_ingredients(self, value):
+        if not value:
+            raise serializers.ValidationError("Список не может быть пустым.")
+
+        ingredient_ids = [item['id'].id for item in value]
+        if len(ingredient_ids) != len(set(ingredient_ids)):
+            raise serializers.ValidationError(
+                "Ингредиенты не должны повторяться.")
+        return value
+
+    def validate_tags(self, value):
+        if not value:
+            raise serializers.ValidationError("Список не может быть пустым.")
+
+        if len(value) != len(set(value)):
+            raise serializers.ValidationError("Теги не должны повторяться.")
+        return value
+
+    def validate(self, data):
+        if self.context['request'].method == 'PATCH':
+            if 'ingredients' not in self.initial_data:
+                raise serializers.ValidationError(
+                    {"ingredients": "Это поле обязательно."}
+                )
+            if 'tags' not in self.initial_data:
+                raise serializers.ValidationError(
+                    {"tags": "Это поле обязательно."}
+                )
+        return data
+
 
 class RecipeMinifiedSerializer(serializers.ModelSerializer):
     """
@@ -191,6 +258,8 @@ class RecipeMinifiedSerializer(serializers.ModelSerializer):
     или список покупок. Содержит только базовую информацию, необходимую
     для отображения карточки рецепта в этих списках.
     """
+
+    image = serializers.CharField(source='image.url', read_only=True)
 
     class Meta:
         model = Recipe
@@ -206,3 +275,12 @@ class UserWithRecipesSerializer(CustomUserSerializer):
     class Meta(CustomUserSerializer.Meta):
         fields = CustomUserSerializer.Meta.fields + \
             ('recipes', 'recipes_count')
+
+    def to_representation(self, instance):
+        representation = super().to_representation(instance)
+        recipes_limit = self.context.get(
+            'request').query_params.get('recipes_limit')
+        if recipes_limit and recipes_limit.isdigit():
+            representation['recipes'] = representation['recipes'][:int(
+                recipes_limit)]
+        return representation
