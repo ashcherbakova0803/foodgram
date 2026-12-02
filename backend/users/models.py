@@ -8,7 +8,7 @@ class User(AbstractUser):
     Кастомная модель пользователя Foodgram.
 
     Наследует ``AbstractUser``, но переопределяет способ аутентификации:
-    вход выполняется по адресу электронной почты (``USERNAME_FIELD = 'email'``),
+    вход выполняется по адресу электронной почты ``USERNAME_FIELD = 'email'``,
     а не по ``username``. Поле ``username`` сохраняется как уникальный
     человекочитаемый идентификатор (отображается в профиле и ссылках)
     и запрашивается при регистрации вместе с именем и фамилией.
@@ -23,7 +23,9 @@ class User(AbstractUser):
     email = models.EmailField(
         max_length=254, unique=True, verbose_name='Электронная почта')
     avatar = models.ImageField(
-        upload_to='users/avatars/', blank=True, null=True, verbose_name='Аватар')
+        upload_to='users/avatars/',
+        blank=True, null=True,
+        verbose_name='Аватар')
     first_name = models.CharField(
         max_length=150, blank=False, verbose_name='Имя')
     last_name = models.CharField(

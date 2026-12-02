@@ -2,7 +2,7 @@ from django.contrib.auth import get_user_model
 from django.core.validators import MinValueValidator
 from django.db import models
 from django.db.models import UniqueConstraint
-from django.db.models.functions import Lower
+
 
 User = get_user_model()
 
@@ -18,10 +18,13 @@ class Ingredient(models.Model):
     два одинаковых ингредиента с одной и той же единицей измерения.
     """
 
-    name = models.CharField(max_length=128, verbose_name='Название')
+    name = models.CharField(
+        max_length=128,
+        verbose_name='Название',
+    )
     measurement_unit = models.CharField(
         max_length=64,
-        verbose_name='Единицы измерения'
+        verbose_name='Единицы измерения',
     )
 
     class Meta:
@@ -29,8 +32,7 @@ class Ingredient(models.Model):
         verbose_name_plural = 'Ингредиенты'
         constraints = [
             UniqueConstraint(
-                Lower('name'),
-                Lower('measurement_unit'),
+                fields=['name', 'measurement_unit'],
                 name='unique_ingredient',
             ),
         ]
@@ -48,8 +50,15 @@ class Tag(models.Model):
     """
 
     name = models.CharField(
-        max_length=32, unique=True, verbose_name='Название')
-    slug = models.SlugField(max_length=32, unique=True, verbose_name='Слаг')
+        max_length=32,
+        unique=True,
+        verbose_name='Название',
+    )
+    slug = models.SlugField(
+        max_length=32,
+        unique=True,
+        verbose_name='Слаг',
+    )
 
     class Meta:
         verbose_name = 'Тег'
@@ -74,26 +83,34 @@ class Recipe(models.Model):
         Ingredient,
         through='RecipeIngredient',
         verbose_name='Список ингредиентов',
-        related_name='recipes'
+        related_name='recipes',
     )
     tags = models.ManyToManyField(
-        Tag, verbose_name='Теги', related_name='recipes')
+        Tag,
+        verbose_name='Теги',
+        related_name='recipes',
+    )
     author = models.ForeignKey(
         User,
         related_name='recipes',
         on_delete=models.CASCADE,
-        verbose_name='Автор'
+        verbose_name='Автор',
     )
     image = models.ImageField(
         upload_to='recipes/images/',
-        verbose_name='Изображение'
+        verbose_name='Изображение',
     )
-    name = models.CharField(max_length=256, verbose_name='Название')
-    text = models.TextField(verbose_name='Описание')
+    name = models.CharField(
+        max_length=256,
+        verbose_name='Название',
+    )
+    text = models.TextField(
+        verbose_name='Описание',
+    )
     cooking_time = models.PositiveIntegerField(
         validators=[MinValueValidator(1)],
         verbose_name='Время приготовления',
-        help_text='Укажите время в минутах'
+        help_text='Укажите время в минутах',
     )
 
     class Meta:
@@ -120,22 +137,24 @@ class RecipeIngredient(models.Model):
         Ingredient,
         on_delete=models.PROTECT,
         related_name='ingredient_recipes',
-        verbose_name='Ингредиент'
+        verbose_name='Ингредиент',
     )
     recipe = models.ForeignKey(
         Recipe,
         on_delete=models.CASCADE,
         related_name='recipe_ingredients',
-        verbose_name='Рецепт'
+        verbose_name='Рецепт',
     )
     amount = models.PositiveIntegerField(
-        validators=[MinValueValidator(1)], verbose_name='Количество')
+        validators=[MinValueValidator(1)],
+        verbose_name='Количество',
+    )
 
     class Meta:
         constraints = [
             UniqueConstraint(
                 fields=['recipe', 'ingredient'],
-                name='unique_recipe_ingredient'
+                name='unique_recipe_ingredient',
             ),
         ]
         verbose_name = 'Ингредиент рецепта'
@@ -146,23 +165,32 @@ class RecipeIngredient(models.Model):
 
 
 class Favorite(models.Model):
+    """
+    Модель избранных рецептов пользователя.
+
+    Связывает пользователя и рецепт. Ограничение
+    ``UniqueConstraint(user, recipe)`` не позволяет добавить
+    один и тот же рецепт в избранное дважды.
+    """
+
     user = models.ForeignKey(
         User,
         verbose_name='Пользователь',
         on_delete=models.CASCADE,
-        related_name='favorited_by'
+        related_name='favorited_by',
     )
     recipe = models.ForeignKey(
-        Recipe, verbose_name='Рецепт',
+        Recipe,
+        verbose_name='Рецепт',
         on_delete=models.CASCADE,
-        related_name='favorite_recipe'
+        related_name='favorite_recipe',
     )
 
     class Meta:
         constraints = [
             UniqueConstraint(
                 fields=['user', 'recipe'],
-                name='unique_favorite_recipe_by'
+                name='unique_favorite_recipe_by',
             ),
         ]
         verbose_name = 'Избранный рецепт'
@@ -173,23 +201,32 @@ class Favorite(models.Model):
 
 
 class ShoppingCart(models.Model):
+    """
+    Модель списка покупок пользователя.
+
+    Связывает пользователя и рецепт для формирования корзины.
+    Ограничение ``UniqueConstraint(user, recipe)`` не позволяет добавить
+    один и тот же рецепт в корзину дважды.
+    """
+
     user = models.ForeignKey(
         User,
         verbose_name='Пользователь',
         on_delete=models.CASCADE,
-        related_name='shopping_by'
+        related_name='shopping_by',
     )
     recipe = models.ForeignKey(
-        Recipe, verbose_name='Рецепт',
+        Recipe,
+        verbose_name='Рецепт',
         on_delete=models.CASCADE,
-        related_name='in_shopping_carts'
+        related_name='in_shopping_carts',
     )
 
     class Meta:
         constraints = [
             UniqueConstraint(
                 fields=['user', 'recipe'],
-                name='unique_shoppings_recipe_by'
+                name='unique_shoppings_recipe_by',
             ),
         ]
         verbose_name = 'Рецепт в корзине'

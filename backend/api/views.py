@@ -7,7 +7,10 @@ from hashids import Hashids
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
 from rest_framework.permissions import (
-    AllowAny, IsAuthenticated, IsAuthenticatedOrReadOnly)
+    AllowAny,
+    IsAuthenticated,
+    IsAuthenticatedOrReadOnly,
+)
 from rest_framework.response import Response
 
 from recipes.models import (
@@ -30,6 +33,7 @@ from .serializers import (
     UserWithRecipesSerializer,
 )
 
+
 User = get_user_model()
 
 
@@ -50,6 +54,7 @@ class IngredientViewSet(viewsets.ReadOnlyModelViewSet):
     pagination_class = None
 
     def get_queryset(self):
+        """Возвращает queryset ингредиентов с фильтрацией по имени."""
         queryset = Ingredient.objects.all()
         name = self.request.query_params.get('name')
         if name:
@@ -71,6 +76,7 @@ class RecipeViewSet(viewsets.ModelViewSet):
     permission_classes = [IsAuthenticatedOrReadOnly, IsAuthorOrReadOnly]
 
     def get_permissions(self):
+        """Возвращает права доступа в зависимости от действия."""
         if self.action in ['favorite', 'shopping_cart']:
             return [IsAuthenticated()]
         return super().get_permissions()
@@ -94,14 +100,16 @@ class RecipeViewSet(viewsets.ModelViewSet):
         if params.get('is_favorited') == '1':
             if self.request.user.is_authenticated:
                 queryset = queryset.filter(
-                    favorite_recipe__user=self.request.user)
+                    favorite_recipe__user=self.request.user
+                )
             else:
                 queryset = queryset.none()
 
         if params.get('is_in_shopping_cart') == '1':
             if self.request.user.is_authenticated:
                 queryset = queryset.filter(
-                    in_shopping_carts__user=self.request.user)
+                    in_shopping_carts__user=self.request.user
+                )
             else:
                 queryset = queryset.none()
 
@@ -116,11 +124,13 @@ class RecipeViewSet(viewsets.ModelViewSet):
         return Response({"short-link": full_url})
 
     def get_serializer_class(self):
+        """Возвращает класс сериализатора в зависимости от действия."""
         if self.action in ['create', 'update', 'partial_update']:
             return RecipeCreateUpdateSerializer
         return RecipeSerializer
 
     def create(self, request, *args, **kwargs):
+        """Создает рецепт и возвращает данные через сериализатор для чтения."""
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         recipe = serializer.save()
@@ -131,6 +141,10 @@ class RecipeViewSet(viewsets.ModelViewSet):
         return Response(read_serializer.data, status=status.HTTP_201_CREATED)
 
     def update(self, request, *args, **kwargs):
+        """
+        Обновляет рецепт и возвращает данные
+        через сериализатор для чтения.
+        """
         partial = kwargs.pop('partial', False)
         instance = self.get_object()
         serializer = self.get_serializer(
@@ -188,7 +202,8 @@ class RecipeViewSet(viewsets.ModelViewSet):
         (суммирует ингредиенты из всех рецептов в корзине пользователя).
         """
         recipes = RecipeIngredient.objects.filter(
-            recipe__in_shopping_carts__user=request.user)
+            recipe__in_shopping_carts__user=request.user
+        )
         ingredients_amount = recipes.values(
             'ingredient__name',
             'ingredient__measurement_unit'
@@ -219,7 +234,7 @@ class UserViewSet(viewsets.GenericViewSet):
     """Вьюсет для работы с подписками пользователей."""
 
     queryset = User.objects.all()
-    permission_classes = [IsAuthenticated,]
+    permission_classes = [IsAuthenticated]
 
     @action(detail=True, methods=['post', 'delete'])
     def subscribe(self, request, pk=None):
@@ -264,8 +279,8 @@ class UserViewSet(viewsets.GenericViewSet):
             return self.get_paginated_response(serializer.data)
 
         serializer = UserWithRecipesSerializer(
-            following, many=True, context=self.get_serializer_context())
-
+            following, many=True, context=self.get_serializer_context()
+        )
         return Response(serializer.data)
 
     @action(detail=False, methods=['put', 'delete'], url_path='me/avatar')
@@ -286,9 +301,12 @@ class UserViewSet(viewsets.GenericViewSet):
             request.user.avatar = serializer.validated_data['avatar']
             request.user.save()
 
-            return Response({'avatar': request.user.avatar.url}, status=200)
+            return Response(
+                {'avatar': request.user.avatar.url},
+                status=status.HTTP_200_OK
+            )
 
         if request.method == 'DELETE':
             request.user.avatar = None
             request.user.save()
-            return Response(status=204)
+            return Response(status=status.HTTP_204_NO_CONTENT)
