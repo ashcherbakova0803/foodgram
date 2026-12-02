@@ -6,33 +6,19 @@ from django.http import FileResponse
 from hashids import Hashids
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
-from rest_framework.permissions import (
-    AllowAny,
-    IsAuthenticated,
-    IsAuthenticatedOrReadOnly,
-)
+from rest_framework.permissions import (AllowAny, IsAuthenticated,
+                                        IsAuthenticatedOrReadOnly)
 from rest_framework.response import Response
 
-from recipes.models import (
-    Favorite,
-    Ingredient,
-    Recipe,
-    RecipeIngredient,
-    ShoppingCart,
-    Tag,
-)
+from recipes.models import (Favorite, Ingredient, Recipe, RecipeIngredient,
+                            ShoppingCart, Tag)
 from users.models import Follow
-from .permissions import IsAuthorOrReadOnly
-from .serializers import (
-    IngredientSerializer,
-    RecipeCreateUpdateSerializer,
-    RecipeMinifiedSerializer,
-    RecipeSerializer,
-    SetAvatarSerializer,
-    TagSerializer,
-    UserWithRecipesSerializer,
-)
 
+from .permissions import IsAuthorOrReadOnly
+from .serializers import (IngredientSerializer, RecipeCreateUpdateSerializer,
+                          RecipeMinifiedSerializer, RecipeSerializer,
+                          SetAvatarSerializer, TagSerializer,
+                          UserWithRecipesSerializer)
 
 User = get_user_model()
 
