@@ -17,6 +17,10 @@ class Command(BaseCommand):
             self.stdout.write(self.style.ERROR(f'Файл не найден: {file_path}'))
             return
 
+        existing = set(
+            Ingredient.objects.values_list('name', 'measurement_unit')
+        )
+
         ingredients_to_create = []
 
         with open(file_path, mode='r', encoding='utf-8-sig') as csv_file:
@@ -29,13 +33,12 @@ class Command(BaseCommand):
                 name = row[0].strip()
                 measurement_unit = row[1].strip()
 
-                if not Ingredient.objects.filter(
-                    name=name, measurement_unit=measurement_unit
-                ).exists():
+                if (name, measurement_unit) not in existing:
                     ingredients_to_create.append(
                         Ingredient(
                             name=name, measurement_unit=measurement_unit)
                     )
+                    existing.add((name, measurement_unit))
 
         if ingredients_to_create:
             Ingredient.objects.bulk_create(ingredients_to_create)
