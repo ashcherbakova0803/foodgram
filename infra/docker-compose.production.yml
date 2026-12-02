@@ -1,0 +1,48 @@
+volumes:
+  pg_data_production:
+  static:
+  media:
+
+services:
+  db:
+    image: postgres:15-alpine
+    restart: always
+    env_file: .env
+    volumes:
+      - pg_data_production:/var/lib/postgresql/data
+
+  backend:
+    image: d04a/foodgram_backend:latest
+    restart: always
+    env_file: .env
+    depends_on:
+      - db
+    volumes:
+      - static:/app/static
+      - media:/app/media
+    command: >
+      sh -c "python manage.py migrate &&
+             python manage.py load_ingredients &&
+             python manage.py collectstatic --noinput &&
+             gunicorn foodgram_backend.wsgi:application --bind 0.0.0.0:8000"
+
+  frontend:
+    image: d04a/foodgram_frontend:latest
+    restart: always
+    env_file: .env
+    command: cp -r /app/build/. /static/
+    volumes:
+      - static:/static
+
+  nginx:
+    image: d04a/foodgram_gateway:latest
+    restart: always
+    env_file: .env
+    ports:
+      - 8080:80
+    depends_on:
+      - backend
+      - frontend
+    volumes:
+      - static:/static
+      - media:/media
