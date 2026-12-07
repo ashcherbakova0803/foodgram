@@ -1,7 +1,16 @@
+import random
+import string
+
 from django.contrib.auth import get_user_model
-from django.core.validators import MinValueValidator
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.db.models import UniqueConstraint
+
+from .constants import (AMOUNT_MIN_VALUE, COOKING_TIME_MAX_VALUE,
+                        COOKING_TIME_MIN_VALUE, INGREDIENT_NAME_MAX_LENGTH,
+                        MEASUREMENT_UNIT_MAX_LENGTH, RECIPE_NAME_MAX_LENGTH,
+                        SHORT_LINK_MAX_LENGTH, TAG_NAME_MAX_LENGTH,
+                        TAG_SLUG_MAX_LENGTH)
 
 User = get_user_model()
 
@@ -13,16 +22,16 @@ class Ingredient(models.Model):
     Используется как предустановленный список: рецепт ссылается на ингредиенты
     через промежуточную модель ``RecipeIngredient``, где хранится количество.
 
-    Ограничение ``UniqueConstraint(name, measurement_unit)`` не даёт завести
+    Ограничение ``UniqueConstraint(name, measurement_unit)`` не дает завести
     два одинаковых ингредиента с одной и той же единицей измерения.
     """
 
     name = models.CharField(
-        max_length=128,
+        max_length=INGREDIENT_NAME_MAX_LENGTH,
         verbose_name='Название',
     )
     measurement_unit = models.CharField(
-        max_length=64,
+        max_length=MEASUREMENT_UNIT_MAX_LENGTH,
         verbose_name='Единицы измерения',
     )
 
@@ -49,12 +58,12 @@ class Tag(models.Model):
     """
 
     name = models.CharField(
-        max_length=32,
+        max_length=TAG_NAME_MAX_LENGTH,
         unique=True,
         verbose_name='Название',
     )
     slug = models.SlugField(
-        max_length=32,
+        max_length=TAG_SLUG_MAX_LENGTH,
         unique=True,
         verbose_name='Слаг',
     )
@@ -100,25 +109,56 @@ class Recipe(models.Model):
         verbose_name='Изображение',
     )
     name = models.CharField(
-        max_length=256,
+        max_length=RECIPE_NAME_MAX_LENGTH,
         verbose_name='Название',
     )
     text = models.TextField(
         verbose_name='Описание',
     )
-    cooking_time = models.PositiveIntegerField(
-        validators=[MinValueValidator(1)],
+    cooking_time = models.PositiveSmallIntegerField(
+        validators=[
+            MinValueValidator(COOKING_TIME_MIN_VALUE),
+            MaxValueValidator(COOKING_TIME_MAX_VALUE),
+        ],
         verbose_name='Время приготовления',
         help_text='Укажите время в минутах',
+    )
+    short_link = models.CharField(
+        max_length=SHORT_LINK_MAX_LENGTH,
+        unique=True,
+        blank=True,
+        null=True,
+        verbose_name='Короткая ссылка'
+    )
+    created_at = models.DateTimeField(
+        auto_now_add=True,
+        verbose_name='Дата публикации',
     )
 
     class Meta:
         verbose_name = 'Рецепт'
         verbose_name_plural = 'Рецепты'
-        ordering = ('-id',)
+        ordering = ('-created_at',)
 
     def __str__(self):
         return self.name
+
+    def generate_short_link(self):
+        """Генерирует уникальный код для короткой ссылки."""
+        while True:
+            code = ''.join(
+                random.choices(
+                    string.ascii_letters + string.digits,
+                    k=6
+                )
+            )
+            if not Recipe.objects.filter(short_link=code).exists():
+                return code
+
+    def save(self, *args, **kwargs):
+        if not self.short_link:
+            self.short_link = self.generate_short_link()
+        super().save(*args, **kwargs)
 
 
 class RecipeIngredient(models.Model):
@@ -126,7 +166,7 @@ class RecipeIngredient(models.Model):
     Промежуточная модель «рецепт — ингредиент».
 
     Хранит количество (``amount``) конкретного ингредиента в конкретном
-    рецепте. Ограничение ``UniqueConstraint(recipe, ingredient)`` не даёт
+    рецепте. Ограничение ``UniqueConstraint(recipe, ingredient)`` не дает
     добавить один и тот же ингредиент в рецепт дважды.
 
     ``on_delete=PROTECT`` для ``ingredient`` запрещает удалять ингредиент,
@@ -146,7 +186,7 @@ class RecipeIngredient(models.Model):
         verbose_name='Рецепт',
     )
     amount = models.PositiveIntegerField(
-        validators=[MinValueValidator(1)],
+        validators=[MinValueValidator(AMOUNT_MIN_VALUE)],
         verbose_name='Количество',
     )
 

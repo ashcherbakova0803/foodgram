@@ -21,15 +21,15 @@ class User(AbstractUser):
     """
 
     email = models.EmailField(
-        max_length=254, unique=True, verbose_name='Электронная почта')
+        unique=True, verbose_name='Электронная почта')
     avatar = models.ImageField(
         upload_to='users/avatars/',
         blank=True, null=True,
         verbose_name='Аватар')
     first_name = models.CharField(
-        max_length=150, blank=False, verbose_name='Имя')
+        max_length=150, verbose_name='Имя')
     last_name = models.CharField(
-        max_length=150, blank=False, verbose_name='Фамилия')
+        max_length=150, verbose_name='Фамилия')
 
     USERNAME_FIELD = 'email'
     REQUIRED_FIELDS = ['username', 'first_name', 'last_name']

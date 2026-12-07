@@ -3,9 +3,12 @@ import io
 from django.contrib.auth import get_user_model
 from django.db.models import Sum
 from django.http import FileResponse
-from hashids import Hashids
+from django_filters.rest_framework import DjangoFilterBackend
+from djoser.serializers import SetPasswordSerializer, UserCreateSerializer
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
+from rest_framework.mixins import (CreateModelMixin, ListModelMixin,
+                                   RetrieveModelMixin)
 from rest_framework.permissions import (AllowAny, IsAuthenticated,
                                         IsAuthenticatedOrReadOnly)
 from rest_framework.response import Response
@@ -14,11 +17,13 @@ from recipes.models import (Favorite, Ingredient, Recipe, RecipeIngredient,
                             ShoppingCart, Tag)
 from users.models import Follow
 
+from .filters import IngredientFilter, RecipeFilter
 from .permissions import IsAuthorOrReadOnly
-from .serializers import (IngredientSerializer, RecipeCreateUpdateSerializer,
-                          RecipeMinifiedSerializer, RecipeSerializer,
-                          SetAvatarSerializer, TagSerializer,
-                          UserWithRecipesSerializer)
+from .serializers import (FavoriteSerializer, FollowSerializer,
+                          IngredientSerializer, RecipeCreateUpdateSerializer,
+                          RecipeSerializer, SetAvatarSerializer,
+                          ShoppingCartSerializer, TagSerializer,
+                          UserSerializer, UserWithRecipesSerializer)
 
 User = get_user_model()
 
@@ -35,151 +40,95 @@ class TagViewSet(viewsets.ReadOnlyModelViewSet):
 class IngredientViewSet(viewsets.ReadOnlyModelViewSet):
     """Вьюсет для просмотра ингредиентов с поиском по названию."""
 
+    queryset = Ingredient.objects.all()
     serializer_class = IngredientSerializer
     permission_classes = [AllowAny]
     pagination_class = None
-
-    def get_queryset(self):
-        """Возвращает queryset ингредиентов с фильтрацией по имени."""
-        queryset = Ingredient.objects.all()
-        name = self.request.query_params.get('name')
-        if name:
-            queryset = queryset.filter(name__startswith=name)
-
-        return queryset
+    filter_backends = (DjangoFilterBackend,)
+    filterset_class = IngredientFilter
 
 
 class RecipeViewSet(viewsets.ModelViewSet):
     """
     Вьюсет для работы с рецептами.
 
-    Предоставляет CRUD-операции, а также кастомные действия:
-    добавление в избранное, список покупок, скачивание списка
-    и получение короткой ссылки.
+    Предоставляет операции создания, чтения, частичного обновления
+    и удаления рецептов, а также кастомные действия:
+    добавление/удаление из избранного, добавление/удаление из списка
+    покупок, скачивание списка покупок и получение короткой ссылки.
     """
 
     queryset = Recipe.objects.all()
     permission_classes = [IsAuthenticatedOrReadOnly, IsAuthorOrReadOnly]
+    filter_backends = (DjangoFilterBackend,)
+    filterset_class = RecipeFilter
+    http_method_names = ['get', 'post', 'patch', 'delete', 'head', 'options']
+
+    def filter_queryset(self, queryset):
+        return super().filter_queryset(queryset).distinct()
 
     def get_permissions(self):
         """Возвращает права доступа в зависимости от действия."""
-        if self.action in ['favorite', 'shopping_cart']:
+        if self.action in [
+            'favorite', 'favorite_delete',
+            'shopping_cart', 'shopping_cart_delete',
+        ]:
             return [IsAuthenticated()]
         return super().get_permissions()
-
-    def get_queryset(self):
-        """
-        Возвращает queryset рецептов с учетом фильтров из query params
-        (теги, автор, избранное, корзина).
-        """
-        queryset = Recipe.objects.all()
-        params = self.request.query_params
-
-        tags = params.getlist('tags')
-        if tags:
-            queryset = queryset.filter(tags__slug__in=tags).distinct()
-
-        author = params.get('author')
-        if author:
-            queryset = queryset.filter(author__id=author)
-
-        if params.get('is_favorited') == '1':
-            if self.request.user.is_authenticated:
-                queryset = queryset.filter(
-                    favorite_recipe__user=self.request.user
-                )
-            else:
-                queryset = queryset.none()
-
-        if params.get('is_in_shopping_cart') == '1':
-            if self.request.user.is_authenticated:
-                queryset = queryset.filter(
-                    in_shopping_carts__user=self.request.user
-                )
-            else:
-                queryset = queryset.none()
-
-        return queryset
 
     @action(detail=True, methods=['get'], url_path='get-link')
     def get_link(self, request, pk=None):
         """Генерирует короткую ссылку на рецепт."""
-        shortener = Hashids(salt="foodrgam_short_link_share_v1", min_length=5)
-        code = shortener.encode(pk)
-        full_url = request.build_absolute_uri(f"/s/{code}/")
-        return Response({"short-link": full_url})
+        recipe = self.get_object()
+        short_link = request.build_absolute_uri(f"/s/{recipe.short_link}/")
+        return Response({"short-link": short_link})
 
     def get_serializer_class(self):
         """Возвращает класс сериализатора в зависимости от действия."""
-        if self.action in ['create', 'update', 'partial_update']:
+        if self.action in ['create', 'partial_update']:
             return RecipeCreateUpdateSerializer
         return RecipeSerializer
 
-    def create(self, request, *args, **kwargs):
-        """Создает рецепт и возвращает данные через сериализатор для чтения."""
-        serializer = self.get_serializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        recipe = serializer.save()
-
-        read_serializer = RecipeSerializer(
-            recipe, context=self.get_serializer_context()
-        )
-        return Response(read_serializer.data, status=status.HTTP_201_CREATED)
-
-    def update(self, request, *args, **kwargs):
-        """
-        Обновляет рецепт и возвращает данные
-        через сериализатор для чтения.
-        """
-        partial = kwargs.pop('partial', False)
-        instance = self.get_object()
-        serializer = self.get_serializer(
-            instance, data=request.data, partial=partial
+    def _add_to(self, request, recipe, serializer_class):
+        serializer = serializer_class(
+            data={'user': request.user.id, 'recipe': recipe.id},
+            context={'request': request},
         )
         serializer.is_valid(raise_exception=True)
-        recipe = serializer.save()
+        serializer.save()
+        return Response(serializer.data, status=status.HTTP_201_CREATED)
 
-        read_serializer = RecipeSerializer(
-            recipe, context=self.get_serializer_context()
-        )
-        return Response(read_serializer.data)
-
-    def _add_or_delete(self, request, recipe, model):
-        """
-        Универсальный метод для добавления или удаления связи
-        пользователя с рецептом (избранное или корзина).
-        """
-        relation = model.objects.filter(user=request.user, recipe=recipe)
-
-        if request.method == 'POST':
-            if relation.exists():
-                return Response(status=status.HTTP_400_BAD_REQUEST)
-
-            model.objects.create(user=request.user, recipe=recipe)
-            return Response(
-                RecipeMinifiedSerializer(recipe).data,
-                status=status.HTTP_201_CREATED
-            )
-
-        if request.method == 'DELETE':
-            obj = relation.first()
-            if obj:
-                obj.delete()
-                return Response(status=status.HTTP_204_NO_CONTENT)
-
+    def _delete_from(self, request, recipe, model):
+        deleted, _ = model.objects.filter(
+            user=request.user, recipe=recipe
+        ).delete()
+        if not deleted:
             return Response(status=status.HTTP_400_BAD_REQUEST)
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
-    @action(detail=True, methods=['post', 'delete'])
+    @action(detail=True, methods=['post'])
     def favorite(self, request, pk=None):
-        """Добавляет или удаляет рецепт из избранного."""
+        """Добавляет рецепт в избранное."""
         recipe = self.get_object()
-        return self._add_or_delete(request, recipe, Favorite)
+        return self._add_to(request, recipe, FavoriteSerializer)
 
-    @action(detail=True, methods=['post', 'delete'])
-    def shopping_cart(self, request, pk=None):
-        """Добавляет или удаляет рецепт из списка покупок."""
+    @favorite.mapping.delete
+    def favorite_delete(self, request, pk=None):
+        """Удаляет рецепт из избранного."""
         recipe = self.get_object()
-        return self._add_or_delete(request, recipe, ShoppingCart)
+        return self._delete_from(request, recipe, Favorite)
+
+    @action(detail=True, methods=['post'])
+    def shopping_cart(self, request, pk=None):
+        """Добавляет рецепт в список покупок."""
+        recipe = self.get_object()
+        return self._add_to(request, recipe, ShoppingCartSerializer)
+
+    @shopping_cart.mapping.delete
+    def shopping_cart_delete(self, request, pk=None):
+        """Удаляет рецепт из списка покупок."""
+        recipe = self.get_object()
+        return self._delete_from(request, recipe, ShoppingCart)
 
     @action(detail=False, methods=['get'])
     def download_shopping_cart(self, request):
@@ -216,38 +165,76 @@ class RecipeViewSet(viewsets.ModelViewSet):
         )
 
 
-class UserViewSet(viewsets.GenericViewSet):
-    """Вьюсет для работы с подписками пользователей."""
+class UserViewSet(
+    CreateModelMixin,
+    ListModelMixin,
+    RetrieveModelMixin,
+    viewsets.GenericViewSet,
+):
+    """
+    Вьюсет для работы с пользователями.
+
+    Предоставляет регистрацию, список пользователей, профиль,
+    профиль текущего пользователя, смену пароля, управление аватаром
+    и подписки (подписка/отписка, список подписок).
+    """
 
     queryset = User.objects.all()
-    permission_classes = [IsAuthenticated]
 
-    @action(detail=True, methods=['post', 'delete'])
+    def get_permissions(self):
+        if self.action in ['create', 'list', 'retrieve']:
+            return [AllowAny()]
+        return [IsAuthenticated()]
+
+    def get_serializer_class(self):
+        if self.action == 'create':
+            return UserCreateSerializer  # из Djoser
+        if self.action in ['list', 'retrieve', 'me']:
+            return UserSerializer
+        return UserWithRecipesSerializer
+
+    @action(detail=False, methods=['get'])
+    def me(self, request):
+        """Профиль текущего пользователя."""
+        serializer = UserSerializer(
+            request.user,
+            context=self.get_serializer_context(),
+        )
+        return Response(serializer.data)
+
+    @action(detail=False, methods=['post'], url_path='set_password')
+    def set_password(self, request):
+        serializer = SetPasswordSerializer(
+            data=request.data,
+            context=self.get_serializer_context(),
+        )
+        serializer.is_valid(raise_exception=True)
+        request.user.set_password(serializer.validated_data['new_password'])
+        request.user.save()
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+    @action(detail=True, methods=['post'])
     def subscribe(self, request, pk=None):
-        """Подписывает или отписывает текущего пользователя от автора."""
-        target_user = self.get_object()
-        user = request.user
-        obj = Follow.objects.filter(user=user, author=target_user)
+        """Подписывает текущего пользователя на автора."""
+        author = self.get_object()
+        serializer = FollowSerializer(
+            data={'user': request.user.id, 'author': author.id},
+            context=self.get_serializer_context(),
+        )
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        return Response(serializer.data, status=status.HTTP_201_CREATED)
 
-        if request.method == 'POST':
-            if target_user == user:
-                return Response(status=status.HTTP_400_BAD_REQUEST)
-
-            if obj.exists():
-                return Response(status=status.HTTP_400_BAD_REQUEST)
-
-            Follow.objects.create(user=user, author=target_user)
-            serializer = UserWithRecipesSerializer(
-                target_user, context=self.get_serializer_context()
-            )
-            return Response(serializer.data, status=status.HTTP_201_CREATED)
-
-        if request.method == 'DELETE':
-            if obj.first():
-                obj.delete()
-                return Response(status=status.HTTP_204_NO_CONTENT)
-
+    @subscribe.mapping.delete
+    def subscribe_delete(self, request, pk=None):
+        """Отписывает текущего пользователя от автора."""
+        author = self.get_object()
+        deleted, _ = Follow.objects.filter(
+            user=request.user, author=author
+        ).delete()
+        if not deleted:
             return Response(status=status.HTTP_400_BAD_REQUEST)
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
     @action(detail=False, methods=['get'])
     def subscriptions(self, request):
@@ -256,43 +243,31 @@ class UserViewSet(viewsets.GenericViewSet):
         подписан текущий пользователь.
         """
         following = User.objects.filter(followers__user=self.request.user)
-
         page = self.paginate_queryset(following)
-        if page is not None:
-            serializer = UserWithRecipesSerializer(
-                page, many=True, context=self.get_serializer_context()
-            )
-            return self.get_paginated_response(serializer.data)
-
         serializer = UserWithRecipesSerializer(
-            following, many=True, context=self.get_serializer_context()
+            page, many=True, context=self.get_serializer_context()
         )
-        return Response(serializer.data)
+        return self.get_paginated_response(serializer.data)
 
-    @action(detail=False, methods=['put', 'delete'], url_path='me/avatar')
+    @action(detail=False, methods=['put'], url_path='me/avatar')
     def set_avatar(self, request):
-        """
-        Управление аватаром текущего пользователя.
+        """Обновляет аватар текущего пользователя."""
+        serializer = SetAvatarSerializer(
+            data=request.data,
+            context=self.get_serializer_context(),
+        )
+        serializer.is_valid(raise_exception=True)
+        request.user.avatar = serializer.validated_data['avatar']
+        request.user.save()
+        return Response(
+            {'avatar': request.user.avatar.url},
+            status=status.HTTP_200_OK,
+        )
 
-        PUT: обновляет аватар (принимает Base64).
-        DELETE: удаляет аватар.
-        """
-        if request.method == 'PUT':
-            serializer = SetAvatarSerializer(
-                data=request.data,
-                context=self.get_serializer_context()
-            )
-            serializer.is_valid(raise_exception=True)
-
-            request.user.avatar = serializer.validated_data['avatar']
+    @set_avatar.mapping.delete
+    def delete_avatar(self, request):
+        """Удаляет аватар текущего пользователя."""
+        if request.user.avatar:
+            request.user.avatar.delete()
             request.user.save()
-
-            return Response(
-                {'avatar': request.user.avatar.url},
-                status=status.HTTP_200_OK
-            )
-
-        if request.method == 'DELETE':
-            request.user.avatar = None
-            request.user.save()
-            return Response(status=status.HTTP_204_NO_CONTENT)
+        return Response(status=status.HTTP_204_NO_CONTENT)

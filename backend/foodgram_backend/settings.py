@@ -31,6 +31,7 @@ INSTALLED_APPS = [
     'django.contrib.sessions',
     'django.contrib.messages',
     'django.contrib.staticfiles',
+    'django_filters',
 
     'rest_framework.authtoken',
     'rest_framework',
@@ -80,11 +81,10 @@ DATABASES = {
         'NAME': env('POSTGRES_DB', default='django'),
         'USER': env('POSTGRES_USER', default='django'),
         'PASSWORD': env('POSTGRES_PASSWORD', default=''),
-        'HOST': env('DB_HOST', default=''),
+        'HOST': env('DB_HOST', default='db'),
         'PORT': env('DB_PORT', default='5432'),
     }
 }
-
 # DATABASES = {
 #     'default': {
 #         'ENGINE': 'django.db.backends.sqlite3',
@@ -152,7 +152,7 @@ REST_FRAMEWORK = {
         'rest_framework.authentication.TokenAuthentication',
     ],
 
-    'DEFAULT_PAGINATION_CLASS': 'api.pagination.CustomAPIPagination',
+    'DEFAULT_PAGINATION_CLASS': 'api.pagination.APIPagination',
     'PAGE_SIZE': 10,
 
 }
@@ -160,9 +160,8 @@ REST_FRAMEWORK = {
 DJOSER = {
     'LOGIN_FIELD': 'email',
     'SERIALIZERS': {
-        'user_create': 'api.serializers.CustomUserCreateSerializer',
-        'user': 'api.serializers.CustomUserSerializer',
-        'current_user': 'api.serializers.CustomUserSerializer',
+        'user': 'api.serializers.UserSerializer',
+        'current_user': 'api.serializers.UserSerializer',
     },
     'PERMISSIONS': {
         'user': ['rest_framework.permissions.AllowAny'],
@@ -171,6 +170,4 @@ DJOSER = {
     },
 }
 
-CSRF_TRUSTED_ORIGINS = [
-    'https://foodgram-yp.hopto.org',
-]
+CSRF_TRUSTED_ORIGINS = env.list('CSRF_TRUSTED_ORIGINS', default=[])
