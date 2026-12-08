@@ -241,7 +241,9 @@ Authorization: Token abc123...
 ## Авторство
 
 **Автор проекта:** Щербакова А.Р. ([ashcherbakova0803](https://github.com/ashcherbakova0803)
+
 **Курс:** Яндекс.Практикум — Python-разработчик (индивидуальный проект «Фудграм»)
+
 **Репозиторий:** https://github.com/ashcherbakova0803/foodgram
 
 ## Лицензия
