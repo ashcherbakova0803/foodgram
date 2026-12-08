@@ -61,7 +61,7 @@ SECRET_KEY=your-secret-key
 
 # Настройки Django
 DEBUG=True
-ALLOWED_HOSTS=localhost,127.0.0.1
+ALLOWED_HOSTS=your-domain.com,localhost,127.0.0.1
 CSRF_TRUSTED_ORIGINS=https://your-domain.com
 ```
 
