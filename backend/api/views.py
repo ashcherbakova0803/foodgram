@@ -25,7 +25,6 @@ from .serializers import (FavoriteSerializer, FollowSerializer,
                           ShoppingCartSerializer, TagSerializer,
                           UserSerializer, UserWithRecipesSerializer)
 
-
 User = get_user_model()
 
 

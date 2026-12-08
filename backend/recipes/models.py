@@ -9,9 +9,9 @@ from django.db.models import UniqueConstraint
 from .constants import (AMOUNT_MAX_VALUE, AMOUNT_MIN_VALUE,
                         COOKING_TIME_MAX_VALUE, COOKING_TIME_MIN_VALUE,
                         INGREDIENT_NAME_MAX_LENGTH,
-                        MEASUREMENT_UNIT_MAX_LENGTH,
-                        RECIPE_NAME_MAX_LENGTH, SHORT_LINK_MAX_LENGTH,
-                        TAG_NAME_MAX_LENGTH, TAG_SLUG_MAX_LENGTH)
+                        MEASUREMENT_UNIT_MAX_LENGTH, RECIPE_NAME_MAX_LENGTH,
+                        SHORT_LINK_MAX_LENGTH, TAG_NAME_MAX_LENGTH,
+                        TAG_SLUG_MAX_LENGTH)
 
 User = get_user_model()
 

@@ -2,10 +2,7 @@ from django.contrib.auth.models import AbstractUser
 from django.db import models
 from django.db.models import CheckConstraint, F, Q, UniqueConstraint
 
-from .constants import (
-    FIRST_NAME_MAX_LENGTH,
-    LAST_NAME_MAX_LENGTH
-)
+from .constants import FIRST_NAME_MAX_LENGTH, LAST_NAME_MAX_LENGTH
 
 
 class User(AbstractUser):
