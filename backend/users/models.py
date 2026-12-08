@@ -2,6 +2,11 @@ from django.contrib.auth.models import AbstractUser
 from django.db import models
 from django.db.models import CheckConstraint, F, Q, UniqueConstraint
 
+from .constants import (
+    FIRST_NAME_MAX_LENGTH,
+    LAST_NAME_MAX_LENGTH
+)
+
 
 class User(AbstractUser):
     """
@@ -27,9 +32,9 @@ class User(AbstractUser):
         blank=True, null=True,
         verbose_name='Аватар')
     first_name = models.CharField(
-        max_length=150, verbose_name='Имя')
+        max_length=FIRST_NAME_MAX_LENGTH, verbose_name='Имя')
     last_name = models.CharField(
-        max_length=150, verbose_name='Фамилия')
+        max_length=LAST_NAME_MAX_LENGTH, verbose_name='Фамилия')
 
     USERNAME_FIELD = 'email'
     REQUIRED_FIELDS = ['username', 'first_name', 'last_name']

@@ -6,11 +6,12 @@ from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.db.models import UniqueConstraint
 
-from .constants import (AMOUNT_MIN_VALUE, COOKING_TIME_MAX_VALUE,
-                        COOKING_TIME_MIN_VALUE, INGREDIENT_NAME_MAX_LENGTH,
-                        MEASUREMENT_UNIT_MAX_LENGTH, RECIPE_NAME_MAX_LENGTH,
-                        SHORT_LINK_MAX_LENGTH, TAG_NAME_MAX_LENGTH,
-                        TAG_SLUG_MAX_LENGTH)
+from .constants import (AMOUNT_MAX_VALUE, AMOUNT_MIN_VALUE,
+                        COOKING_TIME_MAX_VALUE, COOKING_TIME_MIN_VALUE,
+                        INGREDIENT_NAME_MAX_LENGTH,
+                        MEASUREMENT_UNIT_MAX_LENGTH,
+                        RECIPE_NAME_MAX_LENGTH, SHORT_LINK_MAX_LENGTH,
+                        TAG_NAME_MAX_LENGTH, TAG_SLUG_MAX_LENGTH)
 
 User = get_user_model()
 
@@ -143,6 +144,11 @@ class Recipe(models.Model):
     def __str__(self):
         return self.name
 
+    def save(self, *args, **kwargs):
+        if not self.short_link:
+            self.short_link = self.generate_short_link()
+        super().save(*args, **kwargs)
+
     def generate_short_link(self):
         """Генерирует уникальный код для короткой ссылки."""
         while True:
@@ -154,11 +160,6 @@ class Recipe(models.Model):
             )
             if not Recipe.objects.filter(short_link=code).exists():
                 return code
-
-    def save(self, *args, **kwargs):
-        if not self.short_link:
-            self.short_link = self.generate_short_link()
-        super().save(*args, **kwargs)
 
 
 class RecipeIngredient(models.Model):
@@ -186,7 +187,10 @@ class RecipeIngredient(models.Model):
         verbose_name='Рецепт',
     )
     amount = models.PositiveIntegerField(
-        validators=[MinValueValidator(AMOUNT_MIN_VALUE)],
+        validators=[
+            MinValueValidator(AMOUNT_MIN_VALUE),
+            MaxValueValidator(AMOUNT_MAX_VALUE),
+        ],
         verbose_name='Количество',
     )
 

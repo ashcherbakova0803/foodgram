@@ -2,13 +2,14 @@ import io
 
 from django.contrib.auth import get_user_model
 from django.db.models import Sum
-from django.http import FileResponse
+from django.http import FileResponse, HttpResponseRedirect
+from django.shortcuts import get_object_or_404
+from django.views import View
 from django_filters.rest_framework import DjangoFilterBackend
-from djoser.serializers import SetPasswordSerializer, UserCreateSerializer
+from djoser.serializers import UserCreateSerializer
+from djoser.views import UserViewSet as DjoserUserViewSet
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
-from rest_framework.mixins import (CreateModelMixin, ListModelMixin,
-                                   RetrieveModelMixin)
 from rest_framework.permissions import (AllowAny, IsAuthenticated,
                                         IsAuthenticatedOrReadOnly)
 from rest_framework.response import Response
@@ -16,7 +17,6 @@ from rest_framework.response import Response
 from recipes.models import (Favorite, Ingredient, Recipe, RecipeIngredient,
                             ShoppingCart, Tag)
 from users.models import Follow
-
 from .filters import IngredientFilter, RecipeFilter
 from .permissions import IsAuthorOrReadOnly
 from .serializers import (FavoriteSerializer, FollowSerializer,
@@ -24,6 +24,7 @@ from .serializers import (FavoriteSerializer, FollowSerializer,
                           RecipeSerializer, SetAvatarSerializer,
                           ShoppingCartSerializer, TagSerializer,
                           UserSerializer, UserWithRecipesSerializer)
+
 
 User = get_user_model()
 
@@ -165,12 +166,7 @@ class RecipeViewSet(viewsets.ModelViewSet):
         )
 
 
-class UserViewSet(
-    CreateModelMixin,
-    ListModelMixin,
-    RetrieveModelMixin,
-    viewsets.GenericViewSet,
-):
+class UserViewSet(DjoserUserViewSet):
     """
     Вьюсет для работы с пользователями.
 
@@ -188,33 +184,24 @@ class UserViewSet(
 
     def get_serializer_class(self):
         if self.action == 'create':
-            return UserCreateSerializer  # из Djoser
+            return UserCreateSerializer
         if self.action in ['list', 'retrieve', 'me']:
             return UserSerializer
-        return UserWithRecipesSerializer
+        if self.action == 'subscriptions':
+            return UserWithRecipesSerializer
+        return super().get_serializer_class()
 
-    @action(detail=False, methods=['get'])
+    @action(
+        detail=False,
+        methods=['get'],
+        permission_classes=[IsAuthenticated],
+    )
     def me(self, request):
-        """Профиль текущего пользователя."""
-        serializer = UserSerializer(
-            request.user,
-            context=self.get_serializer_context(),
-        )
-        return Response(serializer.data)
-
-    @action(detail=False, methods=['post'], url_path='set_password')
-    def set_password(self, request):
-        serializer = SetPasswordSerializer(
-            data=request.data,
-            context=self.get_serializer_context(),
-        )
-        serializer.is_valid(raise_exception=True)
-        request.user.set_password(serializer.validated_data['new_password'])
-        request.user.save()
-        return Response(status=status.HTTP_204_NO_CONTENT)
+        """Профиль текущего пользователя (только GET)."""
+        return super().me(request)
 
     @action(detail=True, methods=['post'])
-    def subscribe(self, request, pk=None):
+    def subscribe(self, request, id=None):
         """Подписывает текущего пользователя на автора."""
         author = self.get_object()
         serializer = FollowSerializer(
@@ -226,7 +213,7 @@ class UserViewSet(
         return Response(serializer.data, status=status.HTTP_201_CREATED)
 
     @subscribe.mapping.delete
-    def subscribe_delete(self, request, pk=None):
+    def subscribe_delete(self, request, id=None):
         """Отписывает текущего пользователя от автора."""
         author = self.get_object()
         deleted, _ = Follow.objects.filter(
@@ -271,3 +258,20 @@ class UserViewSet(
             request.user.avatar.delete()
             request.user.save()
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class ShortLinkRedirectView(View):
+    """
+    Редирект по короткой ссылке на страницу рецепта.
+
+    Принимает код короткой ссылки (``code``), находит рецепт по полю
+    ``short_link`` и перенаправляет на страницу рецепта
+    (``/recipes/{recipe_id}/``). Если рецепт с таким кодом не найден,
+    возвращает 404.
+    """
+
+    def get(self, request, code):
+        recipe = get_object_or_404(Recipe, short_link=code)
+        return HttpResponseRedirect(
+            request.build_absolute_uri(f"/recipes/{recipe.id}/")
+        )
