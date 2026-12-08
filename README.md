@@ -42,7 +42,7 @@
 ### 1. Клонируйте репозиторий
 
 ```bash
-git clone https://github.com
+git clone [https://github.com](https://github.com/ashcherbakova0803/foodgram)
 cd foodgram
 ```
 
