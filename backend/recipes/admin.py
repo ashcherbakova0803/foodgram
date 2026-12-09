@@ -21,7 +21,7 @@ class TagAdmin(admin.ModelAdmin):
 class RecipeAdmin(admin.ModelAdmin):
 
     list_display = ['id', 'name', 'author',
-                    'cooking_time', 'favorites_count', 'short_link',]
+                    'cooking_time', 'favorites_count', 'short_link']
     readonly_fields = ['short_link']
     search_fields = ['name', 'author__username', 'author__email']
     list_filter = ['tags']
